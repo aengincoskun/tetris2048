@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Tetris × 2048</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width:100%; height:100%; background:#0a0a1a;
+  font-family:'Orbitron','Segoe UI',Arial,sans-serif; overflow:hidden; }
+
+#app { display:flex; flex-direction:row; align-items:flex-start;
+  justify-content:center; gap:12px; padding:10px;
+  width:100%; height:100%; }
+
+#gameCanvas { flex-shrink:0; border-radius:8px; display:block; touch-action:none;
+  box-shadow: 0 0 30px #7b2fff, 0 0 60px rgba(123,47,255,.25); }
+
+#panel { flex-shrink:0; width:120px; display:flex; flex-direction:column; gap:8px; }
+
+.card { background:rgba(10,8,26,.92); border-radius:6px; padding:6px 8px; color:#fff;
+        border:1px solid rgba(123,47,255,.45);
+        box-shadow:0 0 10px rgba(123,47,255,.15); }
+.lbl  { font-size:7.5px; font-weight:700; letter-spacing:2px; color:#7b2fff;
+        text-transform:uppercase; }
+.val  { font-size:20px; font-weight:900; line-height:1.2; color:#00f5ff;
+        text-shadow:0 0 10px #00f5ff; }
+.vsm  { font-size:15px; }
+.row2 { display:flex; gap:6px; }
+.row2 .card { flex:1; }
+
+#nextLbl { font-size:7.5px; font-weight:700; letter-spacing:2px; color:#7b2fff;
+           text-transform:uppercase; margin-bottom:3px; }
+#nextCanvas { background:rgba(10,8,26,.92); border-radius:6px; display:block;
+  border:1px solid rgba(123,47,255,.45); }
+
+#hintBox { background:rgba(255,45,155,.12); color:#ff2d9b; border-radius:5px;
+           padding:4px 6px; font-size:8.5px; font-weight:700;
+           line-height:1.4; display:none;
+           border:1px solid rgba(255,45,155,.45);
+           box-shadow:0 0 8px rgba(255,45,155,.25); }
+
+button { border:none; border-radius:6px; padding:9px 0; width:100%;
+         font-size:9.5px; font-weight:700; letter-spacing:1px;
+         cursor:pointer; transition:all .2s;
+         font-family:'Orbitron','Segoe UI',Arial,sans-serif; }
+button:hover { transform:scale(1.03); }
+#btnNew   { background:linear-gradient(135deg,#7b2fff,#00f5ff); color:#fff;
+            box-shadow:0 0 14px rgba(123,47,255,.5); }
+#btnNew:hover { box-shadow:0 0 24px rgba(0,245,255,.65); }
+#btnPause { background:transparent; color:#7b2fff; border:2px solid #7b2fff;
+            box-shadow:0 0 8px rgba(123,47,255,.25); }
+#btnPause:hover { color:#00f5ff; border-color:#00f5ff;
+                  box-shadow:0 0 14px rgba(0,245,255,.5); }
+#keys { margin-top:auto; font-size:7.5px; color:rgba(123,47,255,.65); line-height:1.9; }
+
+#mob { display:none; position:fixed; bottom:0; left:0; right:0;
+       background:rgba(10,8,26,.96); padding:6px 10px 10px;
+       flex-direction:column; gap:6px; z-index:5;
+       border-top:1px solid rgba(123,47,255,.4); }
+.crow { display:flex; gap:6px; justify-content:center; }
+.cb { width:52px; height:44px; background:rgba(123,47,255,.18); color:#00f5ff;
+      font-size:18px; border-radius:7px; border:1px solid rgba(0,245,255,.35);
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer; user-select:none; touch-action:manipulation;
+      box-shadow:0 0 8px rgba(0,245,255,.15); }
+.cb.wide { width:110px; }
+
+#ov { position:fixed; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:14px; z-index:20;
+      background:rgba(10,8,26,.93); }
+#ov h1 { font-size:26px; font-weight:900; letter-spacing:3px;
+         background:linear-gradient(135deg,#00f5ff,#7b2fff,#ff2d9b);
+         -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+         background-clip:text; filter:drop-shadow(0 0 14px #7b2fff); }
+#ov p  { font-size:11px; color:rgba(0,245,255,.7); text-align:center;
+         max-width:280px; line-height:1.9; font-family:'Segoe UI',Arial,sans-serif; }
+#ov button { width:auto; padding:11px 34px; font-size:12px;
+             background:linear-gradient(135deg,#7b2fff,#ff2d9b); color:#fff;
+             box-shadow:0 0 20px rgba(255,45,155,.5); border-radius:8px; }
+#ov button:hover { box-shadow:0 0 32px rgba(255,45,155,.8); }
+#ov.off { display:none; }
+
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gameCanvas"></canvas>
+  <div id="panel">
+    <div class="card"><div class="lbl">Score</div><div class="val" id="sScore">0</div></div>
+    <div class="row2">
+      <div class="card"><div class="lbl">Best</div><div class="val vsm" id="sBest">0</div></div>
+      <div class="card"><div class="lbl">Max</div><div class="val vsm" id="sMax">—</div></div>
+    </div>
+    <div class="row2">
+      <div class="card"><div class="lbl">Lvl</div><div class="val vsm" id="sLvl">1</div></div>
+      <div class="card"><div class="lbl">Lines</div><div class="val vsm" id="sLines">0</div></div>
+    </div>
+    <div class="card"><div class="lbl">Speed</div><div class="val vsm" id="sSpeed">1×</div></div>
+    <div>
+      <div id="nextLbl">NEXT</div>
+      <canvas id="nextCanvas" width="120" height="88"></canvas>
+    </div>
+    <div id="hintBox"></div>
+    <button id="btnNew">NEW GAME</button>
+    <button id="btnPause">PAUSE</button>
+    <div id="keys">← → move<br>↑ rotate<br>↓ soft drop<br>Space hard drop<br>P pause</div>
+  </div>
+</div>
+
+<div id="mob">
+  <div class="crow"><div class="cb" id="mRot">↻</div></div>
+  <div class="crow">
+    <div class="cb" id="mL">←</div>
+    <div class="cb" id="mD">↓</div>
+    <div class="cb" id="mR">→</div>
+  </div>
+  <div class="crow"><div class="cb wide" id="mDrop">▼ DROP</div></div>
+</div>
+
+<div id="ov">
+  <h1>Tetris × 2048</h1>
+  <p>Each piece has <strong>1 numbered cell</strong> — rotate to position it!<br>
+     Match equal numbers to merge and score big.<br>
+     Clear full rows for bonus points.</p>
+  <button id="btnOvStart">START GAME</button>
+</div>
+
+
+<script>
+'use strict';
+
+/* ══════════════════════════════════════
+   CONSTANTS
+══════════════════════════════════════ */
+const COLS = 10, ROWS = 20;
+const NUMBERED_CHANCE = 0.55;        // 55% of pieces carry a numbered cell
+const VALUE_POOL = [2,2,2,4,4,8];
+
+// Board cell encoding:
+//   0        = empty
+//   2,4,8…   = numbered cell (power of 2)
+//   100–106  = blank block by piece type
+//   99       = merge remnant
+const BLANK_ID = {I:100,O:101,T:102,S:103,Z:104,J:105,L:106};
+// Dark fill colours for blank blocks (per piece type)
+const BLANK_CLR = {
+  100:'#031a26', 101:'#1a1800', 102:'#110726',
+  103:'#062616', 104:'#260610', 105:'#031626', 106:'#261200',
+   99:'#0b0e1c'
+};
+// Neon border/glow colours for blank blocks
+const NEON_CLR = {
+  100:'#00f5ff', 101:'#ffd700', 102:'#7b2fff',
+  103:'#00ff88', 104:'#ff2d9b', 105:'#00aaff', 106:'#ff8800',
+   99:'#2a3050'
+};
+// Dark fill backgrounds for numbered tiles
+const NUM_BG = {
+  2:'#140826',4:'#080826',8:'#26000e',16:'#260e00',
+  32:'#002610',64:'#002424',128:'#140826',256:'#240026',
+  512:'#002618',1024:'#242000',2048:'#060010'
+};
+// Neon glow/border colours for numbered tiles
+const NUM_NEON = {
+  2:'#7b2fff',4:'#5555ff',8:'#ff2d9b',16:'#ff8800',
+  32:'#00ff88',64:'#00f5ff',128:'#aa44ff',256:'#ff44cc',
+  512:'#00f5ff',1024:'#ffd700',2048:'#ffffff'
+};
+const NUM_FG = {}; // all white — handled in drawCell
+
+// Tetromino shapes: each rotation = array of [dr,dc] offsets
+const SHAPES = {
+  I:[[[0,0],[0,1],[0,2],[0,3]],[[0,2],[1,2],[2,2],[3,2]],
+     [[2,0],[2,1],[2,2],[2,3]],[[0,1],[1,1],[2,1],[3,1]]],
+  O:[[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[1,0],[1,1]],
+     [[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[1,0],[1,1]]],
+  T:[[[0,1],[1,0],[1,1],[1,2]],[[0,1],[1,1],[1,2],[2,1]],
+     [[1,0],[1,1],[1,2],[2,1]],[[0,1],[1,0],[1,1],[2,1]]],
+  S:[[[0,1],[0,2],[1,0],[1,1]],[[0,1],[1,1],[1,2],[2,2]],
+     [[0,1],[0,2],[1,0],[1,1]],[[0,1],[1,1],[1,2],[2,2]]],
+  Z:[[[0,0],[0,1],[1,1],[1,2]],[[0,2],[1,1],[1,2],[2,1]],
+     [[0,0],[0,1],[1,1],[1,2]],[[0,2],[1,1],[1,2],[2,1]]],
+  J:[[[0,0],[1,0],[1,1],[1,2]],[[0,1],[0,2],[1,1],[2,1]],
+     [[1,0],[1,1],[1,2],[2,2]],[[0,1],[1,1],[2,0],[2,1]]],
+  L:[[[0,2],[1,0],[1,1],[1,2]],[[0,1],[1,1],[2,1],[2,2]],
+     [[1,0],[1,1],[1,2],[2,0]],[[0,0],[0,1],[1,1],[2,1]]]
+};
+const TKEYS = Object.keys(SHAPES);
+
+/* ══════════════════════════════════════
+   HELPERS
+══════════════════════════════════════ */
+const isNum  = v => v >= 2 && v <= 8192 && (v & (v-1)) === 0;
+const isBlnk = v => v === 99 || (v >= 100 && v <= 106);
+
+/* ══════════════════════════════════════
+   CANVAS
+══════════════════════════════════════ */
+const gc = document.getElementById('gameCanvas');
+const gx = gc.getContext('2d');
+const nc = document.getElementById('nextCanvas');
+const nx = nc.getContext('2d');
+let TILE = 0;
+
+function sizeCanvas() {
+  const isMob = window.innerWidth < 500;
+  const mobBar = isMob ? 130 : 0;
+  const maxH = window.innerHeight - 20 - mobBar;
+  const maxW = window.innerWidth  - 20 - 132; // 120 panel + 12 gap
+  TILE = Math.floor(Math.min(maxW / COLS, maxH / ROWS));
+  TILE = Math.max(18, Math.min(TILE, 38));
+  gc.width  = TILE * COLS;
+  gc.height = TILE * ROWS;
+  document.getElementById('mob').style.display = isMob ? 'flex' : 'none';
+}
+
+/* ══════════════════════════════════════
+   PIECE STRUCTURE
+   ─────────────────────────────────────
+   Each piece has:
+     t       – type key (I/O/T/S/Z/J/L)
+     r,c,rot – position & rotation
+     numIdx  – which cell index (0-3) carries the number (-1 = none)
+     numVal  – the number value (null if numIdx == -1)
+
+   Cell index stays fixed across rotations, so rotating the piece
+   physically moves the numbered cell to a new board position.
+══════════════════════════════════════ */
+function mkPiece() {
+  const t       = TKEYS[Math.random() * TKEYS.length | 0];
+  const hasNum  = true;
+  const numVal  = hasNum ? VALUE_POOL[Math.random() * VALUE_POOL.length | 0] : null;
+  const numIdx  = hasNum ? 0 : -1;
+  const numR    = hasNum ? SHAPES[t][0][0][0] : -1;
+  const numC    = hasNum ? SHAPES[t][0][0][1] : -1;
+  return {t, r:0, c:3, rot:0, numIdx, numVal, numR, numC};
+}
+
+// Returns [[boardR, boardC, cellValue], ...] for all cells in piece p
+function pcellsV(p) {
+  const shape = SHAPES[p.t][p.rot % SHAPES[p.t].length];
+  return shape.map(([dr,dc], i) => [
+    p.r + dr,
+    p.c + dc,
+    (i === p.numIdx && p.numVal !== null) ? p.numVal : BLANK_ID[p.t]
+  ]);
+}
+
+// Returns [[boardR, boardC], ...] — positions only (for collision)
+function pcells(p) {
+  return SHAPES[p.t][p.rot % SHAPES[p.t].length].map(([dr,dc]) => [p.r+dr, p.c+dc]);
+}
+
+/* ══════════════════════════════════════
+   GAME STATE
+══════════════════════════════════════ */
+let board, cur, nxt;
+let score, best = +(localStorage.getItem('t2k_best') || 0);
+let level, lines, maxTile, pieceCount;
+let alive, paused, started;
+let dropTmr;
+let bursts = [], pops = [];
+
+/* ══════════════════════════════════════
+   COLLISION
+══════════════════════════════════════ */
+function valid(p) {
+  for (const [r,c] of pcells(p)) {
+    if (c < 0 || c >= COLS || r >= ROWS) return false;
+    if (r >= 0 && board[r][c] !== 0 && !isBlnk(board[r][c])) return false;
+  }
+  return true;
+}
+
+/* ══════════════════════════════════════
+   GHOST PIECE
+══════════════════════════════════════ */
+function ghost() {
+  if (!cur) return null;
+  let g = {...cur};
+  while (valid({...g, r:g.r+1})) g = {...g, r:g.r+1};
+  return g.r > cur.r ? g : null;
+}
+
+/* ══════════════════════════════════════
+   MERGE-READY CELLS  (board cells that
+   would merge with the numbered cell)
+══════════════════════════════════════ */
+function mergeReady() {
+  const s = new Set();
+  if (!cur || cur.numVal === null) return s;
+  const g = ghost() || cur;
+  // Find the numbered cell's position in ghost
+  for (const [r,c,v] of pcellsV(g)) {
+    if (!isNum(v)) continue;
+    for (const [nr,nc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]) {
+      if (nr>=0 && nr<ROWS && nc>=0 && nc<COLS && board[nr][nc] === cur.numVal)
+        s.add(`${nr},${nc}`);
+    }
+  }
+  return s;
+}
+
+/* ══════════════════════════════════════
+   ALMOST-FULL ROW HINT
+══════════════════════════════════════ */
+function almostFull() {
+  if (!cur || !board) return [];
+  const occ = new Set(pcells(cur).filter(([r])=>r>=0).map(([r,c])=>`${r},${c}`));
+  const out = [];
+  for (let r=0; r<ROWS; r++) {
+    let f=0;
+    for (let c=0; c<COLS; c++) if (board[r][c]||occ.has(`${r},${c}`)) f++;
+    if (f >= COLS-1) out.push(r);
+  }
+  return out;
+}
+
+/* ══════════════════════════════════════
+   CONTROLS
+══════════════════════════════════════ */
+const ok = () => started && alive && !paused && cur;
+
+function mLeft()  { if(ok()){ const p={...cur,c:cur.c-1}; if(valid(p)) cur=p; } }
+function mRight() { if(ok()){ const p={...cur,c:cur.c+1}; if(valid(p)) cur=p; } }
+
+function mRot() {
+  if (!ok()) return;
+  const nr = (cur.rot+1) % SHAPES[cur.t].length;
+
+  let ni = cur.numIdx, newNumR = cur.numR, newNumC = cur.numC;
+  if (cur.numIdx >= 0) {
+    const curShape = SHAPES[cur.t][cur.rot];
+    const newShape = SHAPES[cur.t][nr];
+
+    // bounding box of current rotation
+    let minR = Infinity, minC = Infinity, maxR = -Infinity;
+    for (const [r,c] of curShape) {
+      if (r < minR) minR = r; if (r > maxR) maxR = r;
+      if (c < minC) minC = c;
+    }
+    const H = maxR - minR + 1;
+
+    // logical position (normalised to bounding box origin)
+    const logR = cur.numR - minR;
+    const logC = cur.numC - minC;
+
+    // 90° CW transform: new_r = logC, new_c = (H-1) - logR
+    const newLogR = logC;
+    const newLogC = (H - 1) - logR;
+
+    // bounding box origin of new rotation
+    let newMinR = Infinity, newMinC = Infinity;
+    for (const [r,c] of newShape) {
+      if (r < newMinR) newMinR = r;
+      if (c < newMinC) newMinC = c;
+    }
+
+    // absolute coords in new rotation
+    newNumR = newMinR + newLogR;
+    newNumC = newMinC + newLogC;
+
+    // find matching cell index (fallback 0 if somehow not found)
+    ni = newShape.findIndex(([r,c]) => r === newNumR && c === newNumC);
+    if (ni < 0) { ni = 0; newNumR = newShape[0][0]; newNumC = newShape[0][1]; }
+  }
+
+  const p = {...cur, rot:nr, numIdx:ni, numR:newNumR, numC:newNumC};
+  if      (valid(p))               cur=p;
+  else if (valid({...p,c:p.c-1})) cur={...p,c:p.c-1};
+  else if (valid({...p,c:p.c+1})) cur={...p,c:p.c+1};
+  else if (valid({...p,c:p.c-2})) cur={...p,c:p.c-2};
+  else if (valid({...p,c:p.c+2})) cur={...p,c:p.c+2};
+}
+
+function mSoft() {
+  if (!ok()) return;
+  if (valid({...cur,r:cur.r+1})) { cur={...cur,r:cur.r+1}; score+=1; hud(); }
+  else land();
+}
+
+function mHard() {
+  if (!ok()) return;
+  let d=0; while(valid({...cur,r:cur.r+1})){ cur={...cur,r:cur.r+1}; d++; }
+  score+=d*2; land();
+}
+
+/* ══════════════════════════════════════
+   LANDING  →  clear rows  →  merges
+══════════════════════════════════════ */
+function land() {
+  if (!cur) return;
+  let top = false;
+  for (const [r,c,v] of pcellsV(cur)) {
+    if (r < 0) top = true; else board[r][c] = v;
+  }
+  if (top) { die(); return; }
+
+  doLandMerges();               // ← Parça indi: dikey + yatay eşit hücreler birleşir
+
+  const cl = clearRows();
+  if (cl > 0) {
+    gravity(); doMerges(); gravity();
+  }
+
+  cur = nxt;
+  nxt = mkPiece();
+  pieceCount++;
+  setTimer();
+  if (!valid(cur)) { die(); return; }
+  hud(); hint();
+}
+
+function clearRows() {
+  let n = 0;
+  const nb = [];
+  for (let r=0; r<ROWS; r++) {
+    if (board[r].every(v => v !== 0)) {
+      let bonus = 0;
+      for (const v of board[r]) if (isNum(v)) bonus += v;
+      score += ([0,100,300,500,800][Math.min(n+1,4)] + bonus) * level;
+      n++;
+    } else {
+      nb.push([...board[r]]);
+    }
+  }
+  if (n > 0) {
+    while (nb.length < ROWS) nb.unshift(new Array(COLS).fill(0));
+    board = nb;
+    lines += n;
+    level = Math.min(15, Math.floor(lines/10)+1);
+    setTimer();
+  }
+  return n;
+}
+
+function doMerges() {
+  // Only numbered cells merge; source → 99 (remnant), target doubles
+  let any = true;
+  while (any) {
+    any = false;
+    // horizontal
+    for (let r=ROWS-1; r>=0; r--) {
+      for (let c=0; c<COLS-1; c++) {
+        const v = board[r][c];
+        if (isNum(v) && board[r][c+1]===v) {
+          board[r][c]=99; board[r][c+1]=v*2;
+          addBurst(r,c+1,v*2); any=true;
+        }
+      }
+    }
+    // vertical
+    for (let r=0; r<ROWS-1; r++) {
+      for (let c=0; c<COLS; c++) {
+        const v = board[r][c];
+        if (isNum(v) && board[r+1][c]===v) {
+          board[r][c]=99; board[r+1][c]=v*2;
+          addBurst(r+1,c,v*2); any=true;
+        }
+      }
+    }
+  }
+}
+
+/* ══════════════════════════════════════
+   LAND MERGES (dikey + yatay)
+   Parça indiğinde her iki yönde eşit
+   değerli bitişik hücreler birleşir.
+   Her merge sonrası gravity uygulanır;
+   zincir reaksiyon bitene kadar tekrar.
+══════════════════════════════════════ */
+function doLandMerges() {
+  let any = true;
+  while (any) {
+    any = false;
+    // dikey: üstteki silinir (99), alttaki 2x
+    for (let r = 0; r < ROWS - 1; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const v = board[r][c];
+        if (isNum(v) && board[r+1][c] === v) {
+          board[r][c]   = 99;
+          board[r+1][c] = v * 2;
+          addBurst(r+1, c, v * 2);
+          any = true;
+        }
+      }
+    }
+    // yatay: soldaki silinir (99), sağdaki 2x
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS - 1; c++) {
+        const v = board[r][c];
+        if (isNum(v) && board[r][c+1] === v) {
+          board[r][c]   = 99;
+          board[r][c+1] = v * 2;
+          addBurst(r, c+1, v * 2);
+          any = true;
+        }
+      }
+    }
+    if (any) gravity(); // merge sonrası bloklar aşağı düşer
+  }
+}
+
+function addBurst(r,c,val) {
+  score += val;
+  if (val > maxTile) maxTile = val;
+  bursts.push({r,c,val,age:0});
+  pops.push({x:(c+.5)*TILE, y:(r-.5)*TILE, txt:'+'+val, age:0});
+  hud();
+}
+
+function gravity() {
+  for (let c=0; c<COLS; c++) {
+    const col=[];
+    for (let r=0; r<ROWS; r++) if(board[r][c]!==0 && !isBlnk(board[r][c])) col.push(board[r][c]);
+    for (let r=0; r<ROWS; r++) board[r][c] = r<ROWS-col.length ? 0 : col[r-(ROWS-col.length)];
+  }
+}
+
+/* ══════════════════════════════════════
+   TIMER
+══════════════════════════════════════ */
+function speedLevel() { return Math.min(10, Math.floor(pieceCount / 8) + 1); }
+function speed() { return Math.max(80, 1100 - pieceCount * 12); }
+function setTimer() {
+  clearInterval(dropTmr);
+  dropTmr = setInterval(()=>{
+    if(!alive||paused) return;
+    if(valid({...cur,r:cur.r+1})) cur={...cur,r:cur.r+1};
+    else land();
+  }, speed());
+}
+
+/* ══════════════════════════════════════
+   LIFECYCLE
+══════════════════════════════════════ */
+function startGame() {
+  board  = Array.from({length:ROWS}, ()=>new Array(COLS).fill(0));
+  score  = 0; level=1; lines=0; maxTile=0; pieceCount=0;
+  alive  = true; paused=false; started=true;
+  bursts = []; pops = [];
+  cur    = mkPiece(); nxt = mkPiece();
+  document.getElementById('ov').classList.add('off');
+  document.getElementById('btnPause').textContent = 'PAUSE';
+  hud(); hint(); setTimer();
+}
+
+function die() {
+  alive = false; clearInterval(dropTmr);
+  if (score > best) { best=score; localStorage.setItem('t2k_best',best); }
+  hud();
+  setTimeout(()=>{
+    const ov = document.getElementById('ov');
+    ov.querySelector('h1').textContent = 'Game Over';
+    ov.querySelector('p').textContent  = `Score: ${score.toLocaleString()}  ·  Max: ${maxTile||'—'}`;
+    ov.classList.remove('off');
+  }, 700);
+}
+
+function togglePause() {
+  if (!started||!alive) return;
+  paused = !paused;
+  if (!paused) setTimer();
+  document.getElementById('btnPause').textContent = paused ? 'RESUME' : 'PAUSE';
+}
+
+/* ══════════════════════════════════════
+   HUD
+══════════════════════════════════════ */
+function hud() {
+  document.getElementById('sScore').textContent = score.toLocaleString();
+  document.getElementById('sBest').textContent  = best.toLocaleString();
+  document.getElementById('sLvl').textContent   = level;
+  document.getElementById('sLines').textContent = lines;
+  document.getElementById('sMax').textContent   = maxTile||'—';
+  document.getElementById('sSpeed').textContent = speedLevel() + '×';
+}
+
+function hint() {
+  const box = document.getElementById('hintBox');
+  if (!cur || cur.numVal===null) { box.style.display='none'; return; }
+  const rc = mergeReady();
+  if (rc.size) { box.style.display='block'; box.textContent=`${cur.numVal} → merge ×${rc.size}`; }
+  else          { box.style.display='none'; }
+}
+
+/* ══════════════════════════════════════
+   DRAWING
+══════════════════════════════════════ */
+const AF = 28;
+
+function rr(ctx,x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+function drawCell(x,y,sz,val,alpha) {
+  if (!val) return;
+  gx.save();
+  if (alpha != null) gx.globalAlpha = alpha;
+  const p=2, rad=5, bx=x+p, by=y+p, bw=sz-p*2, bh=sz-p*2;
+
+  if (isNum(val)) {
+    const nc = NUM_NEON[val] || '#00f5ff';
+    // dark fill
+    gx.fillStyle = NUM_BG[val] || '#0d0d1a';
+    rr(gx,bx,by,bw,bh,rad); gx.fill();
+    // neon border with glow
+    gx.shadowColor = nc; gx.shadowBlur = 12;
+    gx.strokeStyle = nc; gx.lineWidth = 2;
+    rr(gx,bx,by,bw,bh,rad); gx.stroke();
+    gx.shadowBlur = 0;
+    // white text with neon glow
+    gx.shadowColor = nc; gx.shadowBlur = 10;
+    gx.fillStyle = '#ffffff';
+    const fs = val>=1000?sz*.26:val>=100?sz*.30:sz*.37;
+    gx.font=`900 ${fs}px "Orbitron","Segoe UI",Arial,sans-serif`;
+    gx.textAlign='center'; gx.textBaseline='middle';
+    gx.fillText(val, x+sz/2, y+sz/2);
+    gx.shadowBlur = 0;
+
+  } else if (val===99) {
+    // merge remnant — very dark with dim border
+    gx.fillStyle = BLANK_CLR[99];
+    rr(gx,bx,by,bw,bh,rad); gx.fill();
+    gx.strokeStyle = NEON_CLR[99]; gx.lineWidth = 1;
+    rr(gx,bx,by,bw,bh,rad); gx.stroke();
+
+  } else {
+    // blank block — dark fill + neon outline + subtle inner glow
+    const nc2 = NEON_CLR[val] || '#7b2fff';
+    gx.fillStyle = BLANK_CLR[val] || '#0d0d1a';
+    rr(gx,bx,by,bw,bh,rad); gx.fill();
+    gx.shadowColor = nc2; gx.shadowBlur = 10;
+    gx.strokeStyle = nc2; gx.lineWidth = 2;
+    rr(gx,bx,by,bw,bh,rad); gx.stroke();
+    gx.shadowBlur = 0;
+    // subtle top highlight strip
+    gx.fillStyle = nc2 + '22';
+    rr(gx,bx+2,by+2,bw-4,bh*.32,2); gx.fill();
+  }
+  gx.restore();
+}
+
+function render() {
+  if (!TILE) return;
+  const W=gc.width, H=gc.height;
+  gx.clearRect(0,0,W,H);
+
+  // board background — deep dark
+  gx.fillStyle='#0a0818'; rr(gx,0,0,W,H,8); gx.fill();
+
+  // perspective grid lines — dim purple
+  gx.strokeStyle='rgba(100,80,200,0.15)'; gx.lineWidth=1;
+  for (let r=0;r<=ROWS;r++){
+    gx.beginPath(); gx.moveTo(0,r*TILE); gx.lineTo(W,r*TILE); gx.stroke();
+  }
+  for (let c=0;c<=COLS;c++){
+    gx.beginPath(); gx.moveTo(c*TILE,0); gx.lineTo(c*TILE,H); gx.stroke();
+  }
+
+  // empty slot cells — faint purple tint
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    gx.fillStyle='rgba(100,80,200,0.04)';
+    rr(gx,c*TILE+1,r*TILE+1,TILE-2,TILE-2,4); gx.fill();
+  }
+
+  if (!board) return;
+
+  // row hints — pink neon tint
+  for (const r of almostFull()) {
+    gx.fillStyle='rgba(255,45,155,.12)';
+    gx.fillRect(0,r*TILE,W,TILE);
+  }
+
+  // pulse on merge-ready board cells
+  const pulse = .5+.5*Math.sin(Date.now()/180*Math.PI);
+  const mrc   = mergeReady();
+
+  // board cells
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    const v=board[r][c]; if(!v) continue;
+    drawCell(c*TILE,r*TILE,TILE,v);
+    if (mrc.has(`${r},${c}`)) {
+      gx.save();
+      gx.globalAlpha=.35+.35*pulse; gx.strokeStyle='#00f5ff'; gx.lineWidth=3;
+      gx.shadowColor='#00f5ff'; gx.shadowBlur=8;
+      rr(gx,c*TILE+2,r*TILE+2,TILE-4,TILE-4,4); gx.stroke();
+      gx.restore();
+    }
+  }
+
+  // burst rings
+  bursts = bursts.filter(b=>b.age<AF);
+  for (const b of bursts) {
+    const tt=b.age/AF;
+    gx.save(); gx.globalAlpha=(1-tt)*.7; gx.strokeStyle='#00f5ff'; gx.lineWidth=3;
+    gx.shadowColor='#00f5ff'; gx.shadowBlur=12;
+    gx.beginPath(); gx.arc((b.c+.5)*TILE,(b.r+.5)*TILE,TILE*.65*tt,0,Math.PI*2);
+    gx.stroke(); gx.restore(); b.age++;
+  }
+
+  // ghost piece
+  const gh = ghost();
+  if (gh && cur) {
+    for (const [gr,gc2,v] of pcellsV(gh)) {
+      if (gr<0) continue;
+      const x=gc2*TILE, y=gr*TILE;
+      if (isNum(v)) {
+        // faint numbered cell for ghost
+        drawCell(x,y,TILE,v,.35);
+        // neon ring on numbered ghost cell
+        gx.save(); gx.strokeStyle='#ff2d9b'; gx.lineWidth=2.5; gx.globalAlpha=.75;
+        gx.shadowColor='#ff2d9b'; gx.shadowBlur=10;
+        rr(gx,x+3,y+3,TILE-6,TILE-6,4); gx.stroke(); gx.restore();
+      } else {
+        // faint fill for blank ghost cells
+        drawCell(x,y,TILE,v,.2);
+      }
+    }
+  }
+
+  // current piece
+  if (cur) {
+    for (const [r,c,v] of pcellsV(cur)) {
+      if (r>=0) drawCell(c*TILE,r*TILE,TILE,v);
+    }
+    // highlight border on numbered cell of active piece
+    if (cur.numVal !== null) {
+      for (const [r,c,v] of pcellsV(cur)) {
+        if (!isNum(v) || r<0) continue;
+        gx.save(); gx.strokeStyle='rgba(0,245,255,.7)'; gx.lineWidth=2.5;
+        gx.shadowColor='#00f5ff'; gx.shadowBlur=10;
+        rr(gx,c*TILE+2,r*TILE+2,TILE-4,TILE-4,4); gx.stroke(); gx.restore();
+      }
+    }
+  }
+
+  // score popups
+  pops = pops.filter(p=>p.age<AF*1.6);
+  for (const p of pops) {
+    const tt=p.age/(AF*1.6), dy=-TILE*1.2*tt;
+    gx.save(); gx.globalAlpha=1-tt;
+    gx.font=`900 ${TILE*.38}px "Orbitron","Segoe UI",Arial,sans-serif`;
+    gx.textAlign='center'; gx.textBaseline='middle';
+    gx.shadowColor='#7b2fff'; gx.shadowBlur=14;
+    gx.strokeStyle='#7b2fff'; gx.lineWidth=2;
+    gx.strokeText(p.txt,p.x,p.y+dy);
+    gx.shadowColor='#00f5ff'; gx.shadowBlur=10;
+    gx.fillStyle='#00f5ff'; gx.fillText(p.txt,p.x,p.y+dy);
+    gx.shadowBlur=0;
+    gx.restore(); p.age++;
+  }
+
+  // pause overlay
+  if (paused) {
+    gx.fillStyle='rgba(10,8,26,.82)'; gx.fillRect(0,0,W,H);
+    gx.shadowColor='#00f5ff'; gx.shadowBlur=24;
+    gx.fillStyle='#00f5ff';
+    gx.font=`900 ${TILE*1.1}px "Orbitron","Segoe UI",Arial,sans-serif`;
+    gx.textAlign='center'; gx.textBaseline='middle';
+    gx.fillText('PAUSED',W/2,H/2);
+    gx.shadowBlur=0;
+  }
+
+  drawNext();
+}
+
+function drawNext() {
+  nx.clearRect(0,0,nc.width,nc.height);
+  nx.fillStyle='#0a0818'; nx.fillRect(0,0,nc.width,nc.height);
+  if (!nxt) return;
+
+  const shape=SHAPES[nxt.t][0];
+  let mr=9,xr=-1,mc2=9,xc=-1;
+  for(const[r,c]of shape){if(r<mr)mr=r;if(r>xr)xr=r;if(c<mc2)mc2=c;if(c>xc)xc=c;}
+  const rows=xr-mr+1, cols=xc-mc2+1;
+  const ts=Math.min((nc.width-10)/(cols+.5),(nc.height-10)/(rows+.5));
+  const ox=(nc.width-cols*ts)/2, oy=(nc.height-rows*ts)/2;
+  const pad=2, rad=4;
+
+  shape.forEach(([r,c],i)=>{
+    const x=ox+(c-mc2)*ts, y=oy+(r-mr)*ts;
+    const bx=x+pad,by=y+pad,bw=ts-pad*2,bh=ts-pad*2;
+    const v = (i===nxt.numIdx && nxt.numVal!==null) ? nxt.numVal : BLANK_ID[nxt.t];
+    if (isNum(v)) {
+      const nc3 = NUM_NEON[v]||'#00f5ff';
+      nx.fillStyle=NUM_BG[v]||'#0d0d1a';
+      nx.beginPath(); nx.roundRect(bx,by,bw,bh,rad); nx.fill();
+      nx.shadowColor=nc3; nx.shadowBlur=10;
+      nx.strokeStyle=nc3; nx.lineWidth=2;
+      nx.beginPath(); nx.roundRect(bx,by,bw,bh,rad); nx.stroke();
+      nx.shadowColor=nc3; nx.shadowBlur=8;
+      nx.fillStyle='#ffffff';
+      nx.font=`900 ${ts*.38}px "Orbitron","Segoe UI",Arial,sans-serif`;
+      nx.textAlign='center'; nx.textBaseline='middle';
+      nx.fillText(v,x+ts/2,y+ts/2);
+      nx.shadowBlur=0;
+    } else {
+      const nc4 = NEON_CLR[v]||'#7b2fff';
+      nx.fillStyle=BLANK_CLR[v]||'#0d0d1a';
+      nx.beginPath(); nx.roundRect(bx,by,bw,bh,rad); nx.fill();
+      nx.shadowColor=nc4; nx.shadowBlur=8;
+      nx.strokeStyle=nc4; nx.lineWidth=1.5;
+      nx.beginPath(); nx.roundRect(bx,by,bw,bh,rad); nx.stroke();
+      nx.shadowBlur=0;
+    }
+  });
+}
+
+/* ══════════════════════════════════════
+   RAF LOOP
+══════════════════════════════════════ */
+(function loop(){ requestAnimationFrame(loop); render(); if(started&&alive)hint(); })();
+
+/* ══════════════════════════════════════
+   KEYBOARD
+══════════════════════════════════════ */
+document.addEventListener('keydown', e=>{
+  if([' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) e.preventDefault();
+  switch(e.key){
+    case 'ArrowLeft':  case 'a': mLeft();  break;
+    case 'ArrowRight': case 'd': mRight(); break;
+    case 'ArrowUp':    case 'w': mRot();   break;
+    case 'ArrowDown':  case 's': mSoft();  break;
+    case ' ':                    mHard();  break;
+    case 'p': case 'P': case 'Escape': togglePause(); break;
+  }
+});
+
+/* ══════════════════════════════════════
+   TOUCH (swipe on canvas)
+══════════════════════════════════════ */
+let tx0,ty0,tt0;
+gc.addEventListener('touchstart',e=>{const t=e.touches[0];tx0=t.clientX;ty0=t.clientY;tt0=Date.now();},{passive:true});
+gc.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0],dx=t.clientX-tx0,dy=t.clientY-ty0,dt=Date.now()-tt0;
+  if(Math.abs(dx)<12&&Math.abs(dy)<12&&dt<250){mRot();return;}
+  if(Math.abs(dx)>Math.abs(dy)){if(dx<-20)mLeft();else if(dx>20)mRight();}
+  else{if(dy>20&&dt<300)mSoft();else if(dy>60)mHard();}
+},{passive:true});
+
+/* ══════════════════════════════════════
+   MOBILE BUTTONS
+══════════════════════════════════════ */
+function tap(id,fn){const el=document.getElementById(id);if(!el)return;
+  el.addEventListener('touchstart',e=>{e.preventDefault();fn();},{passive:false});
+  el.addEventListener('mousedown',fn);}
+
+function hold(id,fn){const el=document.getElementById(id);if(!el)return;
+  let iv;const go=()=>{fn();iv=setInterval(fn,95);},stop=()=>clearInterval(iv);
+  el.addEventListener('touchstart',e=>{e.preventDefault();go();},{passive:false});
+  el.addEventListener('touchend',stop,{passive:true});
+  el.addEventListener('mousedown',go);el.addEventListener('mouseup',stop);el.addEventListener('mouseleave',stop);}
+
+tap('mRot',  mRot);
+tap('mDrop', mHard);
+hold('mL',   mLeft);
+hold('mR',   mRight);
+hold('mD',   mSoft);
+
+/* ══════════════════════════════════════
+   BUTTONS & INIT
+══════════════════════════════════════ */
+document.getElementById('btnNew').addEventListener('click', startGame);
+document.getElementById('btnPause').addEventListener('click', togglePause);
+document.getElementById('btnOvStart').addEventListener('click', startGame);
+
+window.addEventListener('resize', ()=>{ sizeCanvas(); render(); });
+sizeCanvas();
+hud();
+render();
+
+</script>
+</body>
+</html>

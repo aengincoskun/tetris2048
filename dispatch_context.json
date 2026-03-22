@@ -1,0 +1,155 @@
+{
+  "project": {
+    "name": "Tetris × 2048",
+    "type": "Browser game (single HTML file)",
+    "platform": "Web (iOS / Android / Desktop uyumlu)",
+    "file": "tetris2048.html",
+    "workspace": "tetris2048 klasörü"
+  },
+
+  "concept": {
+    "description": "Tetris ile 2048'in füzyonu. Standart Tetris oynanışı, ancak gelen parçaların bazı hücrelerinde sayılar var. Aynı sayılı hücreler yan yana / üst üste gelince birleşiyor.",
+    "core_rules": [
+      "Her parça 4 hücreden oluşur (standart Tetromino).",
+      "Parçaların %55'inde tam olarak 1 hücre numaralıdır (2, 4 veya 8); diğer 3 hücre boştur.",
+      "Parçaların %45'i tamamen sayısız (blank) gelir.",
+      "Numaralı hücre, rotate edilerek istenen konuma taşınabilir.",
+      "Birleşme (merge) yalnızca bir satır tamamlandıktan sonra tetiklenir — her inişte değil.",
+      "Aynı değerdeki iki numaralı hücre yan yana / üst üste gelince: kaynak hücre 99 (remnant/gri) olur, hedef hücre 2 katına çıkar.",
+      "Tamamlanan satırdaki numaralı hücrelerin değerleri toplanarak bonus puan olarak eklenir.",
+      "Blank hücreler asla birleşmez, sadece Tetris bloğu olarak kalır."
+    ]
+  },
+
+  "board_encoding": {
+    "0": "Boş hücre",
+    "2_4_8_etc": "Numaralı hücre (2'nin kuvvetleri)",
+    "99": "Merge remnant — değerini devredip kalan gri blok",
+    "100": "Blank I parçası bloğu",
+    "101": "Blank O parçası bloğu",
+    "102": "Blank T parçası bloğu",
+    "103": "Blank S parçası bloğu",
+    "104": "Blank Z parçası bloğu",
+    "105": "Blank J parçası bloğu",
+    "106": "Blank L parçası bloğu"
+  },
+
+  "piece_structure": {
+    "description": "Her parça şu alanları taşır",
+    "fields": {
+      "t": "Tetromino tipi (I/O/T/S/Z/J/L)",
+      "r": "Board'daki satır pozisyonu",
+      "c": "Board'daki sütun pozisyonu",
+      "rot": "Rotasyon indeksi (0-3)",
+      "numIdx": "Hangi hücre indeksinin numaralı olduğu (-1 = hiçbiri)",
+      "numVal": "Numaralı hücrenin değeri (null = numIdx -1 ise)"
+    },
+    "key_function": "pcellsV(p) → [[boardRow, boardCol, cellValue], ...] — tüm hücre pozisyon+değerlerini döner",
+    "rotation_behavior": "numIdx rotate boyunca sabit kalır; parça döndükçe o indeksteki hücre farklı board konumuna gider. Böylece oyuncu numaralı hücreyi istediği yere yönlendirebilir."
+  },
+
+  "scoring": {
+    "soft_drop": "Her satır +1 puan",
+    "hard_drop": "Her satır +2 puan",
+    "line_clear": {
+      "1_line": 100,
+      "2_lines": 300,
+      "3_lines": 500,
+      "4_lines": 800,
+      "multiplier": "× level"
+    },
+    "row_bonus": "Tamamlanan satırdaki tüm numaralı hücrelerin değerleri toplanır, line puanına eklenir (× level)",
+    "merge_bonus": "Her merge sonucu oluşan yeni değer (ör. 4+4=8 → +8 puan) score'a eklenir"
+  },
+
+  "visual_effects": {
+    "pulse_ring": "Numaralı aktif parçayla eşleşecek board hücreleri altın halkalarla titreşir",
+    "ghost_piece": "Numaralı ghost hücresi altın çerçeve, blank ghost hücreler yarı saydam gri",
+    "merge_burst": "Birleşme anında patlayan altın halka animasyonu",
+    "score_popup": "Birleşme anında +N şeklinde yükselen puan yazısı",
+    "row_hint": "Neredeyse dolan satırlar sarı renkte vurgulanır",
+    "hint_badge": "Sağ panelde 'X → merge ×N' rozeti — eşleşme mümkünse gösterilir",
+    "active_number_highlight": "Aktif parçadaki numaralı hücrenin etrafında beyaz çerçeve"
+  },
+
+  "colors": {
+    "blank_pieces": {
+      "I_100": "#3fbdd4 (cyan)",
+      "O_101": "#e8c200 (yellow)",
+      "T_102": "#9b45c8 (purple)",
+      "S_103": "#2ec45e (green)",
+      "Z_104": "#e0422a (red)",
+      "J_105": "#2e82d4 (blue)",
+      "L_106": "#e88020 (orange)"
+    },
+    "numbered_tiles": "2048 renk paleti (2=#eee4da, 4=#ede0c8, 8=#f2b179 ...)",
+    "remnant_99": "#b8c8cc (nötr gri)",
+    "board_bg": "#bbada0",
+    "page_bg": "#faf8ef"
+  },
+
+  "controls": {
+    "keyboard": {
+      "ArrowLeft / a": "Sola",
+      "ArrowRight / d": "Sağa",
+      "ArrowUp / w": "Rotate",
+      "ArrowDown / s": "Soft drop",
+      "Space": "Hard drop",
+      "P / Escape": "Pause"
+    },
+    "touch": "Swipe ← → sola/sağa, swipe ↓ soft drop, uzun swipe ↓ hard drop, tap = rotate",
+    "mobile_buttons": "Ekranın altında ← ↓ → ↻ ve DROP butonu"
+  },
+
+  "game_flow": {
+    "start": "startGame() → board sıfırlanır, cur ve nxt parça üretilir, drop timer başlar",
+    "drop_tick": "setTimer() → her N ms'de bir parça 1 satır aşağı iner",
+    "landing": "land() → pcellsV ile hücreler board'a yazılır → clearRows() → gravity() → doMerges() → gravity()",
+    "merge_logic": "doMerges(): yatay sonra dikey tarama, eşit numaralı komşular merge olur, kaynak=99, hedef=2x",
+    "gravity": "gravity(): her sütunda boşluklar üste, dolular alta iner",
+    "game_over": "Parça board üstüne taşarsa die() → high score kaydedilir → overlay gösterilir",
+    "level": "Her 10 satırda level artar (max 15), drop hızı artar (min 100ms)"
+  },
+
+  "pending_improvements": [
+    "Ses efektleri (merge, line clear, drop)",
+    "Animasyon: satır temizleme flash efekti",
+    "Yüksek skor tablosu (localStorage ile birden fazla skor)",
+    "Flutter versiyonu (iOS/Android native) — SDK kurulumu gerekiyor",
+    "Zorluk modu seçimi",
+    "Numara dağılımı ayarı (slider ile NUMBERED_CHANCE değiştirme)"
+  ],
+
+  "key_constants": {
+    "COLS": 10,
+    "ROWS": 20,
+    "NUMBERED_CHANCE": 0.55,
+    "VALUE_POOL": [2, 2, 2, 4, 4, 8],
+    "MAX_LEVEL": 15,
+    "MIN_DROP_MS": 100,
+    "BASE_DROP_MS": 850,
+    "SPEED_FORMULA": "max(100, 850 - (level-1) * 75)"
+  },
+
+  "tech_stack": {
+    "language": "Vanilla JavaScript (ES6+)",
+    "rendering": "HTML5 Canvas 2D",
+    "animation": "requestAnimationFrame loop",
+    "storage": "localStorage (best score)",
+    "dependencies": "Sıfır — tek HTML dosyası, CDN yok",
+    "file_size": "~700 satır"
+  },
+
+  "dispatch_instructions": {
+    "task": "Tetris × 2048 oyununu geliştirmeye devam et",
+    "file_to_edit": "tetris2048.html (tek dosya — tüm JS, CSS, HTML burada)",
+    "how_to_read_context": "Bu JSON'daki tüm bilgiler mevcut durumu özetliyor. Dosyayı oku, istenen geliştirmeyi uygula.",
+    "workflow": [
+      "1. tetris2048.html dosyasını oku",
+      "2. Bu JSON'daki context'i referans al",
+      "3. İstenen değişikliği uygula",
+      "4. node ile syntax kontrolü yap: node -e \"const fs=require('fs');const h=fs.readFileSync('tetris2048.html','utf8');const m=h.match(/<script>([\\s\\S]*?)<\\/script>/);try{new Function(m[1]);console.log('OK');}catch(e){console.log('ERR',e.message);}\"",
+      "5. Dosyayı kaydet"
+    ]
+  }
+}
