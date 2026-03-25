@@ -108,9 +108,81 @@ button:hover { transform:scale(1.03); }
   50%  { opacity: 0.3; }
   100% { opacity: 0; }
 }
+
+/* ══ MAIN MENU OVERLAY ══ */
+#menuOverlay {
+  position:fixed; inset:0; display:flex; align-items:center;
+  justify-content:center; z-index:100; background:#09091a; overflow:hidden;
+}
+#menuOverlay.off { display:none; }
+#menuBg { position:absolute; inset:0; width:100%; height:100%; }
+#menuContent {
+  position:relative; z-index:1; display:flex; flex-direction:column;
+  align-items:center; gap:14px; text-align:center; padding:20px;
+}
+#title2048 {
+  display:block; font-size:clamp(58px,11vw,108px); font-weight:900;
+  background:linear-gradient(135deg,#00f5ff 20%,#7b2fff 80%);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  background-clip:text;
+  filter:drop-shadow(0 0 18px #7b2fff) drop-shadow(0 0 36px #00f5ff);
+  line-height:1; letter-spacing:-2px;
+}
+#titleTetris {
+  display:block; font-size:clamp(20px,4vw,36px); font-weight:900;
+  color:#ff2d9b;
+  text-shadow:0 0 18px #ff2d9b, 0 0 38px rgba(255,45,155,.5);
+  letter-spacing:8px; margin-top:-6px;
+}
+#menuTagline {
+  font-size:9.5px; letter-spacing:5px; color:rgba(0,245,255,.55);
+  margin-top:2px;
+}
+#menuBestPanel {
+  font-size:12px; font-weight:700; color:#ffd700;
+  background:rgba(10,8,26,.92);
+  border:1px solid rgba(255,215,0,.4); border-radius:6px;
+  padding:6px 22px; letter-spacing:2px;
+  text-shadow:0 0 10px #ffd700;
+  box-shadow:0 0 10px rgba(255,215,0,.15);
+}
+#btnPlay {
+  width:200px; padding:15px 0; font-size:20px; font-weight:900;
+  letter-spacing:5px;
+  background:linear-gradient(135deg,#7b2fff,#00f5ff);
+  color:#fff; border:none; border-radius:10px; cursor:pointer;
+  box-shadow:0 0 28px rgba(123,47,255,.65), 0 0 55px rgba(0,245,255,.2);
+  transition:all .25s;
+  font-family:'Orbitron','Segoe UI',Arial,sans-serif;
+  text-shadow:0 0 12px rgba(255,255,255,.8); margin-top:4px;
+}
+#btnPlay:hover {
+  transform:scale(1.07);
+  box-shadow:0 0 52px rgba(0,245,255,.95), 0 0 80px rgba(123,47,255,.55);
+}
+#menuControls {
+  font-size:8px; color:rgba(123,47,255,.42);
+  letter-spacing:1px; line-height:2.3; margin-top:4px;
+}
 </style>
 </head>
 <body>
+<div id="menuOverlay">
+  <canvas id="menuBg"></canvas>
+  <div id="menuContent">
+    <div id="menuTitle">
+      <span id="title2048">2048</span>
+      <span id="titleTetris">×TETRIS</span>
+    </div>
+    <p id="menuTagline">DROP · MERGE · DOMINATE</p>
+    <div id="menuBestPanel">BEST: <span id="menuBestVal">0</span></div>
+    <button id="btnPlay">PLAY</button>
+    <div id="menuControls">
+      ← → hareket &nbsp;·&nbsp; ↑ döndür &nbsp;·&nbsp; Space hard drop &nbsp;·&nbsp; C hold &nbsp;·&nbsp; P duraklat
+    </div>
+  </div>
+</div>
+
 <div id="app">
   <canvas id="gameCanvas"></canvas>
   <div id="panel">
@@ -155,7 +227,7 @@ button:hover { transform:scale(1.03); }
   <div class="crow"><div class="cb wide" id="mDrop">▼ DROP</div></div>
 </div>
 
-<div id="ov">
+<div id="ov" class="off">
   <h1>Tetris × 2048</h1>
   <p>Each piece has <strong>1 numbered cell</strong> — rotate to position it!<br>
      Match equal numbers to merge and score big.<br>
@@ -383,6 +455,7 @@ let level, lines, maxTile, pieceCount;
 let combo;                                // Combo counter
 let alive, paused, started;
 let dropTmr;
+let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'over'
 let lockTimerHandle = null, lockResets = 0; // Lock delay
 let bursts = [], pops = [];
 let flashRows = [], flashStart = 0;
@@ -395,7 +468,7 @@ const FLASH_DUR = 380;
 function valid(p) {
   for (const [r,c] of pcells(p)) {
     if (c < 0 || c >= COLS || r >= ROWS) return false;
-    if (r >= 0 && board[r][c] !== 0 && !isBlnk(board[r][c])) return false;
+    if (r >= 0 && board[r][c] !== 0 && board[r][c] !== 99) return false;
   }
   return true;
 }
@@ -787,7 +860,8 @@ function addBurst(r,c,val) {
 function gravity() {
   for (let c=0; c<COLS; c++) {
     const col=[];
-    for (let r=0; r<ROWS; r++) if(board[r][c]!==0 && !isBlnk(board[r][c])) col.push(board[r][c]);
+    // Keep numbered AND blank piece cells (100-106); drop only empty (0) and merge remnants (99)
+    for (let r=0; r<ROWS; r++) { const v=board[r][c]; if(v!==0 && v!==99) col.push(v); }
     for (let r=0; r<ROWS; r++) board[r][c] = r<ROWS-col.length ? 0 : col[r-(ROWS-col.length)];
   }
 }
@@ -830,6 +904,9 @@ function startGame() {
   clearLockTimer();
   lastMergeSnd = 0;
   cur = mkPiece(); nxt = mkPiece();
+  gameState = 'playing';
+  menuActive = false;
+  document.getElementById('menuOverlay').classList.add('off');
   document.getElementById('ov').classList.add('off');
   document.getElementById('btnPause').textContent = 'PAUSE';
   document.getElementById('btnOvStart').textContent = 'START GAME';
@@ -840,6 +917,7 @@ function startGame() {
 
 function die() {
   alive = false;
+  gameState = 'over';
   clearInterval(dropTmr);
   clearLockTimer();
   if (score > best) { best=score; localStorage.setItem('t2k_best',best); }
@@ -859,6 +937,7 @@ function die() {
 function togglePause() {
   if (!started||!alive) return;
   paused = !paused;
+  gameState = paused ? 'paused' : 'playing';
   if (!paused) {
     setTimer();
   } else {
@@ -1313,11 +1392,86 @@ document.getElementById('btnSound').addEventListener('click', ()=>{
   if (soundOn) { ensureAC(); beep(440, 0.1, 'sine', 0.1); }
 });
 
-window.addEventListener('resize', ()=>{ sizeCanvas(); render(); });
+/* ═══════════════════════════════════════
+   MENU BACKGROUND ANIMATION (falling neon blocks)
+═══════════════════════════════════════ */
+const menuCanvas = document.getElementById('menuBg');
+const menuCtx    = menuCanvas.getContext('2d');
+let menuActive   = true;
+const menuFallers = [];
+const MENU_COLORS = ['#7b2fff','#00f5ff','#ff2d9b','#ffd700','#00ff88','#ff8800','#00aaff'];
+
+function spawnFaller(initial) {
+  const sz    = 16 + Math.random() * 26;
+  const color = MENU_COLORS[Math.floor(Math.random() * MENU_COLORS.length)];
+  menuFallers.push({
+    x: Math.random() * window.innerWidth,
+    y: initial ? (Math.random() * window.innerHeight) : -sz * 2,
+    sz, speed: 0.35 + Math.random() * 1.1, color,
+    alpha: 0.07 + Math.random() * 0.2,
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.018
+  });
+}
+
+function initMenuFallers() {
+  menuCanvas.width  = window.innerWidth;
+  menuCanvas.height = window.innerHeight;
+  menuFallers.length = 0;
+  const count = Math.max(22, Math.floor(window.innerWidth / 38));
+  for (let i = 0; i < count; i++) spawnFaller(true);
+}
+
+function animateMenu() {
+  if (!menuActive) return;
+  menuCanvas.width  = window.innerWidth;
+  menuCanvas.height = window.innerHeight;
+  const ctx = menuCtx;
+  ctx.clearRect(0, 0, menuCanvas.width, menuCanvas.height);
+
+  for (let i = menuFallers.length - 1; i >= 0; i--) {
+    const b = menuFallers[i];
+    ctx.save();
+    ctx.translate(b.x + b.sz / 2, b.y + b.sz / 2);
+    ctx.rotate(b.rot);
+    ctx.translate(-b.sz / 2, -b.sz / 2);
+    ctx.globalAlpha  = b.alpha;
+    ctx.fillStyle    = b.color;
+    ctx.shadowColor  = b.color;
+    ctx.shadowBlur   = 7;
+    const pad = b.sz * 0.1;
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, b.sz - pad * 2, b.sz - pad * 2, 3);
+    ctx.fill();
+    ctx.restore();
+    b.y   += b.speed;
+    b.rot += b.rotSpeed;
+    if (b.y > menuCanvas.height + b.sz) {
+      menuFallers.splice(i, 1);
+      spawnFaller(false);
+    }
+  }
+  requestAnimationFrame(animateMenu);
+}
+
+window.addEventListener('resize', ()=>{ sizeCanvas(); render(); if (menuActive) initMenuFallers(); });
+document.getElementById('btnPlay').addEventListener('click', () => {
+  ensureAC();
+  menuActive = false;
+  document.getElementById('menuOverlay').classList.add('off');
+  gameState = 'playing';
+  startGame();
+});
+
 sizeCanvas();
 hud();
 drawHold();
 render();
+
+// Initialise menu
+document.getElementById('menuBestVal').textContent = best.toLocaleString();
+initMenuFallers();
+animateMenu();
 
 </script>
 </body>
